@@ -21,14 +21,51 @@ export type QuietRole = {
   href?: string
 }
 
+export type QuietExperiencePreviousRole = {
+  title: string
+  points: string[]
+}
+
+export type QuietExperience = {
+  role: string
+  company: string
+  period: string
+  initials: string
+  logoUrl?: string
+  responsibilities: string[]
+  previousRole?: QuietExperiencePreviousRole
+}
+
 export type QuietProject = {
   name: string
   description?: string
+  /** Concise 1–2 line summary shown in the compact row. */
+  summary?: string
   year?: string
   tags?: string[]
   href?: string
+  /** Short category line, e.g. "Data Analysis / NLP". */
+  category?: string
+  /** One or more bullets shown inside the expanded row. */
+  highlights?: string[]
+  /** A single caveat line, e.g. "Data analysis project, not a trained model". */
+  note?: string
+  /** Structured placeholders for details that still need verification. */
+  pending?: QuietProjectPending[]
+  /** Media slot. Without `src` it renders a placeholder frame. */
+  media?: QuietProjectMedia
   /** 0–360. Tints the generated cover; derived from the name when omitted. */
   hue?: number
+}
+
+export type QuietProjectPending = { label: string; value: string }
+
+export type QuietProjectMedia = {
+  label?: string
+  src?: string
+  alt?: string
+  /** CSS aspect-ratio, e.g. "16 / 10". */
+  aspect?: string
 }
 
 export type QuietEssay = {
@@ -43,6 +80,23 @@ export type QuietEssay = {
 
 export type QuietLink = { label: string; href: string }
 
+export type QuietCertification = {
+  title?: string
+  issuer?: string
+  /** Short credential note, e.g. "Award of Completion". */
+  note?: string
+  date?: string
+  image?: string
+  href?: string
+}
+
+export type QuietCertificationGroup = {
+  label: string
+  /** Empty slots rendered after `items`; defaults to 2. */
+  slots?: number
+  items?: QuietCertification[]
+}
+
 export interface QuietPortfolioTemplateProps {
   /** First name, bold in the intro. */
   name?: string
@@ -55,10 +109,15 @@ export interface QuietPortfolioTemplateProps {
   avatar?: string | React.ReactNode
   /** A short line under the avatar's dot, e.g. "Open to new projects". Empty hides the dot. */
   status?: string
+  /** Render "Say hello" as a direct mailto link instead of the popover menu. */
+  directHello?: boolean
   currentRole?: QuietRole | null
   previousRoles?: QuietRole[]
+  experienceLabel?: string
+  experiences?: QuietExperience[]
   about?: React.ReactNode
   projects?: QuietProject[]
+  certifications?: QuietCertificationGroup[]
   essays?: QuietEssay[]
   socials?: QuietLink[]
   /** IANA zone for the footer clock. */
@@ -266,7 +325,7 @@ const QPT_CSS = `
 .qpt-root :where(a){color:inherit;text-decoration:none}
 .qpt-root :where(svg){display:block;max-width:none;flex:none}
 .qpt-root :where(img){max-width:none}
-.qpt-page{max-width:588px;margin:0 auto;padding:0 24px 40px}
+.qpt-page{max-width:768px;margin:0 auto;padding:0 24px 40px}
 .qpt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 .qpt-navwrap{position:sticky;top:16px;z-index:30;display:flex;justify-content:center;padding-top:18px;margin-bottom:64px;pointer-events:none}
@@ -290,12 +349,12 @@ const QPT_CSS = `
 .qpt-root[data-theme="dark"] .qpt-sun-rays{transform:scale(.4) rotate(45deg);opacity:0}
 .qpt-progress{position:absolute;left:14px;right:14px;bottom:-1px;height:2px;border-radius:2px;background:var(--qpt-accent);transform-origin:left;transform:scaleX(0);opacity:.9}
 
-.qpt-intro{display:flex;align-items:flex-start;gap:24px;margin-bottom:44px}
-.qpt-avatar{position:relative;width:56px;height:56px;flex:none;border-radius:999px;transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+.qpt-intro{position:relative;z-index:20;display:flex;align-items:flex-start;gap:24px;margin-bottom:44px}
+.qpt-avatar{position:relative;width:80px;height:80px;flex:none;border-radius:999px;transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
 .qpt-avatar:hover{transform:rotate(-6deg) scale(1.05)}
-.qpt-avatar-clip{width:56px;height:56px;border-radius:999px;overflow:hidden;box-shadow:0 0 0 1px var(--qpt-line)}
-.qpt-avatar-clip>*{width:56px;height:56px;object-fit:cover}
-.qpt-dot{position:absolute;right:0;bottom:1px;width:13px;height:13px;border-radius:999px;background:var(--qpt-accent);box-shadow:0 0 0 2.5px var(--qpt-bg)}
+.qpt-avatar-clip{width:80px;height:80px;border-radius:999px;overflow:hidden;box-shadow:0 0 0 1px var(--qpt-line)}
+.qpt-avatar-clip>*{width:80px;height:80px;object-fit:cover}
+.qpt-dot{position:absolute;right:3px;bottom:3px;width:14px;height:14px;border-radius:999px;background:var(--qpt-accent);box-shadow:0 0 0 2.5px var(--qpt-bg)}
 .qpt-dot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--qpt-accent);animation:qpt-ping 2.4s cubic-bezier(0,0,.2,1) infinite}
 .qpt-intro p{margin:0;font-size:17px;line-height:1.55;color:var(--qpt-muted);text-wrap:pretty}
 .qpt-intro strong{color:var(--qpt-fg);font-weight:600}
@@ -340,6 +399,26 @@ a.qpt-role-co:hover{background-size:100% 1px;background-position:0 100%}
 .qpt-timeline .qpt-role-title{font-size:15.5px}
 .qpt-timeline .qpt-role-co{font-size:14px}
 
+.qpt-exp-list{margin:0;padding:0;list-style:none}
+.qpt-exp-item{border-top:1px solid var(--qpt-line)}
+.qpt-exp-item:first-child{border-top:0}
+.qpt-exp-btn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;text-align:left}
+.qpt-exp-left{display:flex;align-items:center;gap:14px;min-width:0}
+.qpt-exp-badge{width:38px;height:38px;border-radius:10px;border:1px solid var(--qpt-line);background:var(--qpt-card);color:var(--qpt-fg);font-size:12.5px;font-weight:600;letter-spacing:.03em;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.qpt-exp-badge img{width:100%;height:100%;object-fit:cover}
+.qpt-exp-info{min-width:0}
+.qpt-exp-role{font-size:16px;font-weight:500;line-height:1.35;color:var(--qpt-fg)}
+.qpt-exp-meta{margin-top:2px;font-size:13.5px;color:var(--qpt-muted);font-variant-numeric:tabular-nums}
+.qpt-exp-chevron{color:var(--qpt-muted);flex:none;transition:transform .35s cubic-bezier(.3,1.4,.5,1),color .2s}
+.qpt-exp-btn:hover .qpt-exp-chevron,.qpt-exp-btn[aria-expanded="true"] .qpt-exp-chevron{color:var(--qpt-fg)}
+.qpt-exp-btn[aria-expanded="true"] .qpt-exp-chevron{transform:rotate(180deg)}
+.qpt-exp-body{padding:2px 0 16px 52px}
+.qpt-exp-bullets{margin:0;padding-left:18px;font-size:14.5px;line-height:1.6;color:var(--qpt-soft);list-style:disc}
+.qpt-exp-bullets li{margin:4px 0}
+.qpt-exp-bullets li::marker{color:var(--qpt-faint)}
+.qpt-exp-prev{margin-top:12px;padding-top:10px;border-top:1px solid var(--qpt-line)}
+.qpt-exp-prev-title{font-size:13.5px;font-weight:500;color:var(--qpt-fg);margin-bottom:6px}
+
 .qpt-about{padding:30px 24px 30px 25px;font-size:17px;line-height:1.72;color:var(--qpt-fg);text-wrap:pretty}
 .qpt-about p{margin:0}
 .qpt-about p+p{margin-top:12px}
@@ -355,19 +434,68 @@ a.qpt-role-co:hover{background-size:100% 1px;background-position:0 100%}
 .qpt-row[aria-expanded="true"] .qpt-row-arrow{transform:rotate(90deg);color:var(--qpt-fg)}
 .qpt-work[data-hovering="true"] li:not(:hover) .qpt-row:not([aria-expanded="true"]){color:var(--qpt-faint)}
 .qpt-row{transition:color .25s}
-.qpt-detail{display:flex;gap:16px;padding:6px 0 16px 4px}
-.qpt-detail-art{width:112px;height:70px;border-radius:6px;overflow:hidden;flex:none;box-shadow:0 0 0 1px var(--qpt-line)}
+.qpt-work li + li{border-top:1px solid var(--qpt-line)}
+.qpt-row-project{align-items:flex-start;justify-content:flex-start;gap:14px;padding:14px 0}
+.qpt-row-thumb{width:84px;height:56px;flex:none;margin-top:1px;border-radius:6px;overflow:hidden;background:var(--qpt-card);box-shadow:0 0 0 1px var(--qpt-line)}
+.qpt-row-thumb img,.qpt-row-thumb svg{display:block;width:100%;height:100%;object-fit:cover}
+.qpt-row-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.qpt-row-project .qpt-row-name{display:block;font-size:16px;line-height:1.35;font-weight:500;transition:none}
+.qpt-work li:hover .qpt-row-project .qpt-row-name,.qpt-row-project:focus-visible .qpt-row-name{transform:none}
+.qpt-row-cat{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;line-height:1.4;color:var(--qpt-faint)}
+.qpt-row-sum{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;line-height:1.5;color:var(--qpt-muted);text-wrap:pretty}
+.qpt-row-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.qpt-row-tags .qpt-tag{font-size:11px;line-height:1.6;padding:1px 7px}
+.qpt-row-project .qpt-row-arrow{margin-top:2px}
+.qpt-work[data-hovering="true"] li:not(:hover) .qpt-row:not([aria-expanded="true"]) .qpt-row-sum{color:var(--qpt-faint)}
+.qpt-detail{display:flex;flex-direction:column;gap:14px;padding:2px 0 18px}
+.qpt-detail-img{display:block;border:1px solid var(--qpt-line);border-radius:8px;overflow:hidden;background:var(--qpt-card)}
+.qpt-detail-img img{display:block;width:100%;max-height:420px;object-fit:contain;background:var(--qpt-card)}
 .qpt-detail p{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--qpt-muted)}
 .qpt-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qpt-tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--qpt-chip);color:var(--qpt-muted)}
 .qpt-visit{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:500;color:var(--qpt-fg);margin-left:4px}
 .qpt-visit:hover{color:var(--qpt-accent)}
 
+.qpt-highlights{margin:0 0 4px;padding-left:16px;font-size:14px;line-height:1.6;color:var(--qpt-soft);list-style:disc}
+.qpt-highlights li{margin:5px 0}
+.qpt-highlights li::marker{color:var(--qpt-faint)}
+.qpt-detail .qpt-note{margin:0;padding-left:10px;border-left:1px solid var(--qpt-line);font-size:13px;line-height:1.5;color:var(--qpt-muted)}
+.qpt-pending{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13.5px}
+.qpt-pending dt{color:var(--qpt-muted)}
+.qpt-pending dd{margin:0;color:var(--qpt-faint)}
+
+.qpt-certs{display:flex;flex-direction:column}
+.qpt-cert-group{display:grid;grid-template-columns:168px minmax(0,1fr);gap:24px;padding:24px 0;border-top:1px solid var(--qpt-line)}
+.qpt-cert-group:first-child{border-top:0;padding-top:6px}
+.qpt-cert-aside{padding-top:9px}
+.qpt-cert-group-label{margin:0;font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--qpt-fg)}
+.qpt-cert-count{display:block;margin-top:5px;font-size:11.5px;line-height:1.4;color:var(--qpt-faint);font-variant-numeric:tabular-nums}
+.qpt-cert-list{margin:0;padding:0;list-style:none}
+.qpt-cert-list>li+li{border-top:1px solid var(--qpt-line)}
+.qpt-cert-row{display:flex;width:100%;align-items:center;gap:14px;padding:10px 0;border:0;background:none;text-align:left;color:inherit;cursor:pointer}
+.qpt-cert-row:hover .qpt-cert-title{color:var(--qpt-fg)}
+.qpt-cert-thumb{position:relative;width:72px;height:48px;flex:none;border-radius:4px;overflow:hidden;background:var(--qpt-card);box-shadow:0 0 0 1px var(--qpt-line)}
+.qpt-cert-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:top center}
+.qpt-cert-info{flex:1;min-width:0}
+.qpt-cert-title{display:block;font-size:15.5px;font-weight:500;line-height:1.4;color:var(--qpt-fg);transition:color .2s}
+.qpt-cert-meta{display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--qpt-muted);font-variant-numeric:tabular-nums}
+.qpt-cert-arrow{display:flex;flex:none;color:var(--qpt-muted);transition:transform .4s cubic-bezier(.3,1.4,.5,1),color .2s}
+.qpt-cert-row:hover .qpt-cert-arrow,button.qpt-cert-row[aria-expanded="true"] .qpt-cert-arrow{color:var(--qpt-fg)}
+button.qpt-cert-row[aria-expanded="true"] .qpt-cert-arrow{transform:rotate(90deg)}
+.qpt-cert-detail{display:flex;flex-direction:column;gap:14px;padding:2px 0 18px}
+.qpt-cert-facts{display:flex;flex-wrap:wrap;gap:10px 32px;margin:0}
+.qpt-cert-facts dt{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--qpt-faint)}
+.qpt-cert-facts dd{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--qpt-soft)}
+.qpt-cert-preview{border:1px solid var(--qpt-line);border-radius:6px;overflow:hidden;background:var(--qpt-bg)}
+.qpt-cert-preview img{display:block;width:100%;max-height:360px;object-fit:contain}
+
 .qpt-preview{position:fixed;left:0;top:0;z-index:40;width:216px;pointer-events:none;border-radius:10px;overflow:hidden;background:var(--qpt-bg);box-shadow:0 0 0 1px var(--qpt-line),0 18px 40px -16px rgba(0,0,0,.35);opacity:0;transition:opacity .2s ease;will-change:transform}
 .qpt-preview[data-show="true"]{opacity:1}
-.qpt-preview-art{width:216px;height:135px}
+.qpt-preview-art{width:216px;height:135px;overflow:hidden}
+.qpt-preview-art img{display:block;width:100%;height:100%;object-fit:cover}
 .qpt-preview-cap{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;font-size:12px;color:var(--qpt-muted)}
-.qpt-preview-cap b{color:var(--qpt-fg);font-weight:500}
+.qpt-preview-cap b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--qpt-fg);font-weight:500}
+.qpt-preview-cap span{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .qpt-essays{margin:0;padding:0;list-style:none}
 .qpt-year{display:grid;grid-template-columns:64px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--qpt-line)}
@@ -441,6 +569,11 @@ a.qpt-role-co:hover{background-size:100% 1px;background-position:0 100%}
 @keyframes qpt-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 .qpt-eyes{transform-box:fill-box;transform-origin:center;animation:qpt-blink 5.5s infinite}
 
+@media (max-width:760px){
+.qpt-cert-group{grid-template-columns:1fr;gap:6px;padding:20px 0}
+.qpt-cert-aside{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-top:0}
+.qpt-cert-count{margin-top:0}
+}
 @media (max-width:560px){
 .qpt-page{padding:0 16px 32px}
 .qpt-navwrap{margin-bottom:44px}
@@ -453,7 +586,14 @@ a.qpt-role-co:hover{background-size:100% 1px;background-position:0 100%}
 .qpt-about{padding:22px 18px}
 .qpt-year{grid-template-columns:1fr;gap:0}
 .qpt-year-label{padding-top:12px}
-.qpt-detail-art{display:none}
+.qpt-row-project{gap:11px;padding:12px 0}
+.qpt-row-thumb{width:60px;height:42px}
+.qpt-row-project .qpt-row-name{font-size:15px}
+.qpt-detail-img img{max-height:260px}
+.qpt-cert-row{gap:11px;padding:9px 0}
+.qpt-cert-thumb{width:56px;height:38px}
+.qpt-cert-title{font-size:14.5px}
+.qpt-cert-preview img{max-height:240px}
 .qpt-h1{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -473,10 +613,14 @@ export default function QuietPortfolioTemplate({
   email = "hello@example.com",
   avatar,
   status = "Open to new projects",
+  directHello = false,
   currentRole = DEFAULT_ROLE,
   previousRoles = DEFAULT_PREVIOUS,
+  experienceLabel = "Experience",
+  experiences,
   about = "Started out learning how to code. Got obsessed with marketing great products. Now I do product marketing and comms, helping companies tell the right story, the right way. On the side, I build my own things, like Lowtide Radio (300k monthly listeners) and other experiments. I care about taste, clarity, and the kind of design that makes you pause. Lately, I've been playing with AI to see what breaks and what sticks.",
   projects = DEFAULT_PROJECTS,
+  certifications,
   essays = DEFAULT_ESSAYS,
   socials = DEFAULT_SOCIALS,
   timeZone = "Europe/Berlin",
@@ -605,8 +749,8 @@ export default function QuietPortfolioTemplate({
         id: "project:" + i,
         group: "Recent work",
         label: p.name,
-        hint: p.description,
-        keywords: (p.tags ?? []).join(" ") + " " + (p.description ?? ""),
+        hint: p.summary ?? p.description,
+        keywords: [p.category ?? "", ...(p.tags ?? []), p.summary ?? p.description ?? ""].join(" "),
         icon: <ProjectSwatch name={p.name} hue={p.hue} />,
         run: () => revealProject(i),
       }),
@@ -658,7 +802,13 @@ export default function QuietPortfolioTemplate({
               <div className="qpt-avatar">
                 <div className="qpt-avatar-clip">
                   {typeof avatar === "string" ? (
-                    <img src={avatar} alt={person} width={56} height={56} style={{ maxWidth: "none" }} />
+                    <img
+                      src={avatar}
+                      alt={person}
+                      width={80}
+                      height={80}
+                      style={{ maxWidth: "none", width: 80, height: 80, objectFit: "cover", objectPosition: "center 42%" }}
+                    />
                   ) : (
                     avatar ?? <DrawnAvatar id={uid} label={person} />
                   )}
@@ -670,13 +820,24 @@ export default function QuietPortfolioTemplate({
                 <p>
                   <strong>Hey, I'm {name}.</strong> {tagline}
                   {location ? " Based in " + location + "." : ""}{" "}
-                  {email || socials.length ? <SayHello email={email} socials={socials} onCopy={copyEmail} /> : null}
+                  {directHello && email ? (
+                    <a className="qpt-hello-btn" href={"mailto:" + email}>
+                      Say hello
+                    </a>
+                  ) : email || socials.length ? (
+                    <SayHello email={email} socials={socials} onCopy={copyEmail} />
+                  ) : null}
                 </p>
                 {status ? <span className="qpt-status">{status}</span> : null}
               </div>
             </section>
 
-            {currentRole || previousRoles.length ? (
+            {experiences?.length ? (
+              <section {...rise("qpt-section")}>
+                <h2 className="qpt-label">{experienceLabel}</h2>
+                <ExperienceList experiences={experiences} uid={uid} />
+              </section>
+            ) : currentRole || previousRoles.length ? (
               <section {...rise("qpt-section")}>
                 <h2 className="qpt-label">Work</h2>
                 {currentRole ? (
@@ -724,6 +885,13 @@ export default function QuietPortfolioTemplate({
               <section {...rise("qpt-section")}>
                 <h2 className="qpt-label">Recent work</h2>
                 <ProjectList projects={projects} open={openProject} onOpen={setOpenProject} uid={uid} rootRef={rootRef} />
+              </section>
+            ) : null}
+
+            {certifications?.length ? (
+              <section {...rise("qpt-section")}>
+                <h2 className="qpt-label">Certifications</h2>
+                <Certifications groups={certifications} />
               </section>
             ) : null}
           </>
@@ -1021,6 +1189,67 @@ function RoleRow({ role, tabbable = true }: { role: QuietRole; tabbable?: boolea
   )
 }
 
+function ExperienceList({ experiences, uid }: { experiences: QuietExperience[]; uid: string }) {
+  const [open, setOpen] = React.useState(null as number | null)
+  return (
+    <ul className="qpt-exp-list">
+      {experiences.map((exp, k) => {
+        const isOpen = open === k
+        const panel = uid + "-exp-" + k
+        return (
+          <li className="qpt-exp-item" key={exp.company + exp.role + k}>
+            <button
+              type="button"
+              className="qpt-exp-btn"
+              aria-expanded={isOpen}
+              aria-controls={panel}
+              onClick={() => setOpen(isOpen ? null : k)}
+            >
+              <span className="qpt-exp-left">
+                <span className="qpt-exp-badge" aria-hidden="true">
+                  {exp.logoUrl ? <img src={exp.logoUrl} alt="" /> : exp.initials}
+                </span>
+                <span className="qpt-exp-info">
+                  <span className="qpt-exp-role" style={{ display: "block" }}>
+                    {exp.role}
+                  </span>
+                  <span className="qpt-exp-meta" style={{ display: "block" }}>
+                    {exp.company} · {exp.period}
+                  </span>
+                </span>
+              </span>
+              <span className="qpt-exp-chevron">
+                <ChevronIcon />
+              </span>
+            </button>
+            <div className="qpt-fold" data-open={isOpen} id={panel}>
+              <div>
+                <div className="qpt-exp-body" aria-hidden={!isOpen}>
+                  <ul className="qpt-exp-bullets">
+                    {exp.responsibilities.map((item, j) => (
+                      <li key={j}>{item}</li>
+                    ))}
+                  </ul>
+                  {exp.previousRole ? (
+                    <div className="qpt-exp-prev">
+                      <div className="qpt-exp-prev-title">Previous Role: {exp.previousRole.title}</div>
+                      <ul className="qpt-exp-bullets">
+                        {exp.previousRole.points.map((pt, j) => (
+                          <li key={j}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /* ------------------------------------------------------------- projects */
 
 function ProjectList({
@@ -1124,14 +1353,36 @@ function ProjectList({
             <li key={p.name + k} data-qpt-project={k} onPointerEnter={(e) => onEnterRow(k, e)}>
               <button
                 type="button"
-                className="qpt-row"
+                className="qpt-row qpt-row-project"
                 aria-expanded={isOpen}
                 aria-controls={panel}
                 onClick={() => onOpen(isOpen ? null : k)}
               >
-                <span className="qpt-row-name">
-                  {p.name}
-                  {p.year ? <span className="qpt-row-year">{p.year}</span> : null}
+                <span className="qpt-row-thumb" aria-hidden="true">
+                  {p.media?.src ? (
+                    <img src={p.media.src} alt="" loading="lazy" />
+                  ) : (
+                    <ProjectArt name={p.name} hue={p.hue} id={uid + "t" + k} />
+                  )}
+                </span>
+                <span className="qpt-row-main">
+                  <span className="qpt-row-name">
+                    {p.name}
+                    {p.year ? <span className="qpt-row-year">{p.year}</span> : null}
+                  </span>
+                  {p.category ? <span className="qpt-row-cat">{p.category}</span> : null}
+                  {p.summary ?? p.description ? (
+                    <span className="qpt-row-sum">{p.summary ?? p.description}</span>
+                  ) : null}
+                  {p.tags?.length ? (
+                    <span className="qpt-row-tags">
+                      {p.tags.map((t) => (
+                        <span className="qpt-tag" key={t}>
+                          {t}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="qpt-row-arrow">
                   <ArrowIcon />
@@ -1140,23 +1391,36 @@ function ProjectList({
               <div className="qpt-fold" data-open={isOpen} id={panel}>
                 <div>
                   <div className="qpt-detail" aria-hidden={!isOpen}>
-                    <div className="qpt-detail-art">
-                      <ProjectArt name={p.name} hue={p.hue} id={uid + "d" + k} />
-                    </div>
-                    <div>
-                      {p.description ? <p>{p.description}</p> : null}
-                      <div className="qpt-tags">
-                        {(p.tags ?? []).map((t) => (
-                          <span className="qpt-tag" key={t}>
-                            {t}
-                          </span>
-                        ))}
-                        {p.href ? (
-                          <a className="qpt-visit" href={p.href} target="_blank" rel="noreferrer" tabIndex={isOpen ? undefined : -1}>
-                            Visit <OutIcon />
-                          </a>
-                        ) : null}
+                    {p.media?.src ? (
+                      <div className="qpt-detail-img">
+                        <img src={p.media.src} alt={p.media.alt ?? p.name} loading="lazy" />
                       </div>
+                    ) : null}
+                    <div className="qpt-detail-body">
+                      {p.description ? <p>{p.description}</p> : null}
+                      {p.highlights?.length ? (
+                        <ul className="qpt-highlights">
+                          {p.highlights.map((h, j) => (
+                            <li key={j}>{h}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {p.note ? <p className="qpt-note">{p.note}</p> : null}
+                      {p.pending?.length ? (
+                        <dl className="qpt-pending">
+                          {p.pending.map((f) => (
+                            <React.Fragment key={f.label}>
+                              <dt>{f.label}</dt>
+                              <dd>{f.value}</dd>
+                            </React.Fragment>
+                          ))}
+                        </dl>
+                      ) : null}
+                      {p.href ? (
+                        <a className="qpt-visit" href={p.href} target="_blank" rel="noreferrer" tabIndex={isOpen ? undefined : -1}>
+                          Visit <OutIcon />
+                        </a>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -1169,17 +1433,118 @@ function ProjectList({
         ? createPortal(
             <div ref={previewRef} className="qpt-preview" data-show={!!shown} aria-hidden="true">
               <div className="qpt-preview-art">
-                <ProjectArt name={card.name} hue={card.hue} id={uid + "pv"} />
+                {card.media?.src ? (
+                  <img src={card.media.src} alt="" loading="lazy" />
+                ) : (
+                  <ProjectArt name={card.name} hue={card.hue} id={uid + "pv"} />
+                )}
               </div>
               <div className="qpt-preview-cap">
                 <b>{card.name}</b>
-                <span>{card.year}</span>
+                <span>{card.year ?? card.category}</span>
               </div>
             </div>,
             rootRef.current,
           )
         : null}
     </>
+  )
+}
+
+/* ------------------------------------------------------ certifications */
+
+function CertThumb({ src }: { src?: string }) {
+  const [failed, setFailed] = React.useState(false)
+  if (!src || failed) return null
+  return (
+    <span className="qpt-cert-thumb" aria-hidden="true">
+      <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+    </span>
+  )
+}
+
+function CertPreview({ src, alt }: { src?: string; alt: string }) {
+  const [failed, setFailed] = React.useState(false)
+  if (!src || failed) return null
+  return (
+    <div className="qpt-cert-preview">
+      <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+    </div>
+  )
+}
+
+function Certifications({ groups }: { groups: QuietCertificationGroup[] }) {
+  const uid = React.useId().replace(/:/g, "")
+  const [open, setOpen] = React.useState(null as string | null)
+  return (
+    <div className="qpt-certs">
+      {groups.map((g, gi) => {
+        const items = g.items ?? []
+        if (!items.length) return null
+        return (
+          <section className="qpt-cert-group" key={g.label + gi}>
+            <div className="qpt-cert-aside">
+              <h3 className="qpt-cert-group-label">{g.label}</h3>
+              <span className="qpt-cert-count">
+                {String(items.length).padStart(2, "0")} {items.length === 1 ? "credential" : "credentials"}
+              </span>
+            </div>
+            <ul className="qpt-cert-list">
+              {items.map((c, i) => {
+                const key = gi + "-" + i
+                const isOpen = open === key
+                const panel = uid + "-c" + key
+                const title = c.title ?? "Certificate"
+                const meta = [c.issuer, c.note, c.date].filter(Boolean).join(" · ")
+                return (
+                  <li key={title + i}>
+                    <button
+                      type="button"
+                      className="qpt-cert-row"
+                      aria-expanded={isOpen}
+                      aria-controls={panel}
+                      onClick={() => setOpen(isOpen ? null : key)}
+                    >
+                      <CertThumb src={c.image} />
+                      <span className="qpt-cert-info">
+                        <span className="qpt-cert-title">{title}</span>
+                        {meta ? <span className="qpt-cert-meta">{meta}</span> : null}
+                      </span>
+                      <span className="qpt-cert-arrow" aria-hidden="true">
+                        <ArrowIcon />
+                      </span>
+                    </button>
+                    <div className="qpt-fold" data-open={isOpen} id={panel}>
+                      <div>
+                        <div className="qpt-cert-detail" aria-hidden={!isOpen}>
+                          <dl className="qpt-cert-facts">
+                            <div>
+                              <dt>Issuer</dt>
+                              <dd>{c.issuer ?? "—"}</dd>
+                            </div>
+                            <div>
+                              <dt>Credential</dt>
+                              <dd>{c.note ?? "Certificate of completion"}</dd>
+                            </div>
+                            {c.date ? (
+                              <div>
+                                <dt>Date</dt>
+                                <dd>{c.date}</dd>
+                              </div>
+                            ) : null}
+                          </dl>
+                          <CertPreview src={c.image} alt={title + " certificate preview"} />
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
   )
 }
 
